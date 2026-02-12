@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Zor Matematik Çark Oyunu</title>
+<style>
+body{
+    margin:0;
+    font-family:Arial, sans-serif;
+    text-align:center;
+    background: linear-gradient(to top, #ff7e5f, #feb47b);
+    color:white;
+}
+button,input{
+    padding:8px 12px;
+    margin:5px;
+    border:none;
+    border-radius:5px;
+    font-size:16px;
+}
+button{
+    background:#ff9800;
+    color:white;
+    cursor:pointer;
+}
+button:hover{background:#e68900;}
+.section{display:none;padding:20px;}
+#wheelCanvas{
+    background:white;
+    border:2px solid black;
+    border-radius:50%;
+}
+#wheelContainer{
+    position:relative;
+    display:inline-block;
+}
+#wheelArrow{
+    position:absolute;
+    top:-10px;
+    left:50%;
+    transform:translateX(-50%);
+    width:0; 
+    height:0; 
+    border-left:15px solid transparent;
+    border-right:15px solid transparent;
+    border-bottom:30px solid red;
+}
+.questionCard{
+    background:rgba(255,255,255,0.9);
+    color:black;
+    display:inline-block;
+    padding:15px;
+    border-radius:10px;
+    margin-top:20px;
+    max-width:500px;
+}
+</style>
+</head>
+<body>
+
+<h1>Zor Matematik Çark Oyunu</h1>
+<h3>Oyuncu: <span id="playerName"></span></h3>
+<h3>Seviye: <span id="level">1</span> | XP: <span id="xp">0</span></h3>
+<h3>Skor: <span id="score">0</span></h3>
+
+<button onclick="showSection('wheelGame')">🎡 Çark</button>
+<button onclick="showSection('testGame')">🧠 Test</button>
+
+<!-- ÇARK -->
+<div id="wheelGame" class="section">
+<h2>🎡 Çark Oyunu (1–15)</h2>
+<div id="wheelContainer">
+    <canvas id="wheelCanvas" width="300" height="300"></canvas>
+    <div id="wheelArrow"></div>
+</div>
+<br>
+<button onclick="spinWheel()">Çevir</button>
+<div id="wheelQuestionCard" class="questionCard"></div>
+<input id="wheelAnswer" placeholder="Cevap">
+<button onclick="checkWheel()">Kontrol</button>
+</div>
+
+<!-- TEST -->
+<div id="testGame" class="section">
+<h2>🧠 Problem Test Sorusu</h2>
+<div id="testQuestionCard" class="questionCard"></div>
+<div id="options"></div>
+</div>
+
+<h2>🏆 Liderlik Tablosu</h2>
+<ul id="leaderboard"></ul>
+
+<script>
+/*-------------------------------
+GENEL OYUNCU BİLGİSİ
+-------------------------------*/
+let player = prompt("Adınızı girin:");
+if(!player) player="Oyuncu";
+document.getElementById("playerName").innerText = player;
+
+let score=0, xp=0, level=1;
+
+function addXP(amount){
+    xp += amount;
+    if(xp >= level*100){
+        xp = 0;
+        level++;
+        alert("Seviye atladınız! 🎉 Seviye: "+level);
+    }
+    updateStats();
+}
+
+function updateStats(){
+    document.getElementById("score").innerText = score;
+    document.getElementById("xp").innerText = xp;
+    document.getElementById("level").innerText = level;
+}
+
+/*-------------------------------
+BÖLÜM SEÇİMİ
+-------------------------------*/
+function showSection(id){
+    document.querySelectorAll(".section").forEach(s=>s.style.display="none");
+    document.getElementById(id).style.display="block";
+}
+
+/*-------------------------------
+ÇARK OYUNU
+-------------------------------*/
+let wheelNumbers = [...Array(15).keys()].map(x=>x+1);
+let currentWheelAnswer = 0;
+
+// Canvas ile çark çizimi
+let wheelCanvas = document.getElementById("wheelCanvas");
+let ctx = wheelCanvas.getContext("2d");
+let wheelRadius = 140;
+
+function drawWheel(){
+    ctx.clearRect(0,0,wheelCanvas.width,wheelCanvas.height);
+    ctx.translate(wheelCanvas.width/2,wheelCanvas.height/2);
+    let angle = (2*Math.PI)/15;
+    for(let i=0;i<15;i++){
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.arc(0,0,wheelRadius,i*angle,(i+1)*angle);
+        ctx.closePath();
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.strokeStyle = "black";
+        ctx.stroke();
+        ctx.save();
+        ctx.rotate(i*angle + angle/2);
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.textAlign="right";
+        ctx.fillText(wheelNumbers[i], wheelRadius-20,5);
+        ctx.restore();
+    }
+    ctx.resetTransform();
+}
+drawWheel();
+
+function spinWheel(){
+    let randomNumber = Math.floor(Math.random()*15)+1;
+    let targetAngle = 360/15*(randomNumber-1);
+    let spins = 5;
+    let totalRotation = 360*spins - targetAngle + Math.random()*15;
+    let duration = 3000;
+    let start = null;
+
+    function animateWheel(timestamp){
+        if(!start) start = timestamp;
+        let progress = timestamp-start;
+        let rotation = easeOutCubic(progress,0,totalRotation,duration);
+        wheelCanvas.style.transform = `rotate(${rotation}deg)`;
+        if(progress < duration){
+            requestAnimationFrame(animateWheel);
+        } else {
+            generateWheelQuestion(randomNumber);
+        }
+    }
+    requestAnimationFrame(animateWheel);
+}
+
+function easeOutCubic(t,b,c,d){
+    t/=d;
+    t--;
+    return c*(t*t*t +1) + b;
+}
+
+/*-------------------------------
+SORU ŞABLONLARI (ÇARK ve TEST)
+-------------------------------*/
+function generateProblem(){
+    let type = Math.floor(Math.random()*5); // 0-4
+    let question="", answer=0;
+
+    if(type===0){ // Denklemler
+        let x = Math.floor(Math.random()*20)+1;
+        let a = Math.floor(Math.random()*5)+1;
+        let b = Math.floor(Math.random()*10);
+        question = `Çöz: ${a}x + ${b} = ${a*x + b}`;
+        answer = x;
+    } else if(type===1){ // Orantı
+        let a = Math.floor(Math.random()*20)+1;
+        let b = Math.floor(Math.random()*20)+1;
+        let total = a+b+Math.floor(Math.random()*20);
+        question = `Ahmet'in ${a} kitabı, Mehmet'in ${b} kitabı var. Toplam ${total} kitap var. Can'ın kaç kitabı var?`;
+        answer = total-(a+b);
+    } else if(type===2){ // Yüzdeler
+        let total = Math.floor(Math.random()*200)+50;
+        let percent = Math.floor(Math.random()*50)+10;
+        let part = Math.round(total*percent/100);
+        question = `Bir sınıfta toplam ${total} öğrenci var. %${percent}'i sınavı geçti. Sınavı geçen öğrenci sayısı kaçtır?`;
+        answer = part;
+    } else if(type===3){ // Cebirsel ifadeler
+        let x = Math.floor(Math.random()*15)+1;
+        let a = Math.floor(Math.random()*5)+1;
+        question = `Çöz: ${a}x - 7 = ${a*x -7}`;
+        answer = x;
+    } else { // Rasyonel
+        let a = Math.floor(Math.random()*10)+1;
+        let b = Math.floor(Math.random()*10)+1;
+        let c = Math.floor(Math.random()*10)+1;
+        question = `Çöz: (${a}/${b})x = ${c}`;
+        answer = Math.round((c*b)/a);
+    }
+
+    return {question, answer};
+}
+
+/*-------------------------------
+ÇARK SORULARI
+-------------------------------*/
+function generateWheelQuestion(num){
+    let problem = generateProblem();
+    currentWheelAnswer = problem.answer;
+    document.getElementById("wheelQuestionCard").innerText = num+". soru: "+problem.question;
+}
+
+function checkWheel(){
+    let val = Number(document.getElementById("wheelAnswer").value);
+    if(val===currentWheelAnswer){
+        score+=20; addXP(30); alert("Doğru!");
+    } else { alert("Yanlış! Doğru cevap: "+currentWheelAnswer); }
+    document.getElementById("wheelAnswer").value="";
+    updateStats();
+}
+
+/*-------------------------------
+TEST SORULARI
+-------------------------------*/
+function generateTestQuestion(){
+    let problem = generateProblem();
+    let correct = problem.answer;
+    document.getElementById("testQuestionCard").innerText = problem.question;
+
+    let optionsDiv = document.getElementById("options");
+    optionsDiv.innerHTML="";
+    let answers=[correct];
+    while(answers.length<4){
+        let fake = correct + Math.floor(Math.random()*5)-2;
+        if(!answers.includes(fake) && fake>=0) answers.push(fake);
+    }
+    answers.sort(()=>Math.random()-0.5);
+    answers.forEach(ans=>{
+        let btn = document.createElement("button");
+        btn.innerText=ans;
+        btn.onclick=function(){
+            if(ans===correct){score+=30; addXP(40); alert("Doğru!");}
+            else alert("Yanlış! Doğru cevap: "+correct);
+            updateStats();
+            generateTestQuestion();
+        };
+        optionsDiv.appendChild(btn);
+    });
+}
+generateTestQuestion();
+
+/*-------------------------------
+LİDERLİK TABLOSU
+-------------------------------*/
+function saveScore(){
+    let data = JSON.parse(localStorage.getItem("leaderboard"))||[];
+    data.push({name:player,score:score});
+    data.sort((a,b)=>b.score-a.score);
+    localStorage.setItem("leaderboard",JSON.stringify(data));
+}
+function loadLeaderboard(){
+    let data = JSON.parse(localStorage.getItem("leaderboard"))||[];
+    let ul = document.getElementById("leaderboard");
+    ul.innerHTML="";
+    data.slice(0,5).forEach(p=>{
+        let li=document.createElement("li");
+        li.innerText = p.name+" - "+p.score;
+        ul.appendChild(li);
+    });
+}
+window.onbeforeunload=saveScore;
+loadLeaderboard();
+</script>
+
+</body>
+</html>
